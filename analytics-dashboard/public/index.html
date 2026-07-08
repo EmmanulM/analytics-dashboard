@@ -1,0 +1,1814 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QavaEat Analytics</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<style>
+  :root {
+    --bg: #14181a;
+    --panel: #1c2224;
+    --panel-border: #2a3234;
+    --text: #eef2f0;
+    --muted: #8a9a94;
+    --accent: #6fae7a;
+    --accent-dim: #3f5f47;
+    --bad: #c96a5a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    padding: 32px 24px 80px;
+  }
+  .wrap { max-width: 1000px; margin: 0 auto; }
+  header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 28px;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  h1 {
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    margin: 0;
+  }
+  #status {
+    font-size: 13px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--muted);
+    display: inline-block;
+  }
+  .dot.ok { background: var(--accent); }
+  .dot.err { background: var(--bad); }
+
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px;
+    margin-bottom: 28px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    padding: 16px 18px;
+  }
+  .card .num {
+    font-size: 26px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+  .card .label {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 20px;
+  }
+  .panel h2 {
+    font-size: 14px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    margin: 0 0 16px;
+    font-weight: 600;
+  }
+
+  #signupChart {
+    display: flex;
+    align-items: flex-end;
+    gap: 3px;
+    height: 140px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .bar-col {
+    flex: 1 0 8px;
+    min-width: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    height: 100%;
+    justify-content: flex-end;
+  }
+  .bar {
+    width: 100%;
+    background: var(--accent);
+    border-radius: 2px 2px 0 0;
+    min-height: 2px;
+  }
+  .bar-col:hover .bar { background: #8fc99a; }
+
+  .row-list { display: flex; flex-direction: column; gap: 10px; }
+  .row-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 13px;
+  }
+  .row-item .name { width: 110px; color: var(--muted); flex-shrink: 0; }
+  .row-item .track {
+    flex: 1;
+    background: var(--panel-border);
+    border-radius: 4px;
+    height: 8px;
+    overflow: hidden;
+  }
+  .row-item .fill {
+    height: 100%;
+    background: var(--accent);
+  }
+  .row-item .count { width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  .empty-note {
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.5;
+    border: 1px dashed var(--panel-border);
+    border-radius: 8px;
+    padding: 14px 16px;
+  }
+
+  .error-box {
+    background: #2a1a17;
+    border: 1px solid var(--bad);
+    color: #f0b5aa;
+    padding: 14px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+  .filter-btn {
+    background: var(--bg);
+    border: 1px solid var(--panel-border);
+    color: var(--text);
+    padding: 7px 14px;
+    border-radius: 7px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .filter-btn:hover { border-color: var(--accent); }
+  .filter-btn.active {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: #dff2e2;
+  }
+  #customDate {
+    background: var(--bg);
+    border: 1px solid var(--panel-border);
+    color: var(--text);
+    padding: 6px 10px;
+    border-radius: 7px;
+    font-size: 13px;
+    color-scheme: dark;
+  }
+  .range-label {
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+  .range-sep {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .filter-select-label {
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .filter-select-label select {
+    background: var(--bg);
+    border: 1px solid var(--panel-border);
+    color: var(--text);
+    padding: 6px 8px;
+    border-radius: 7px;
+    font-size: 13px;
+    color-scheme: dark;
+  }
+
+  .model-card {
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    margin-bottom: 12px;
+    overflow: hidden;
+  }
+  .model-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px;
+    cursor: pointer;
+    background: var(--bg);
+  }
+  .model-header:hover { background: #191f21; }
+  .model-title { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; }
+  .model-chevron { color: var(--muted); font-size: 12px; transition: transform 0.15s; }
+  .model-card.open .model-chevron { transform: rotate(90deg); }
+  .model-body {
+    display: none;
+    padding: 16px;
+    border-top: 1px solid var(--panel-border);
+  }
+  .model-card.open .model-body { display: block; }
+  .model-description {
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.5;
+    margin-bottom: 14px;
+  }
+  .model-section-title {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--muted);
+    margin: 16px 0 8px;
+  }
+  .model-section-title:first-of-type { margin-top: 0; }
+  .analysis-note {
+    background: var(--accent-dim);
+    color: #dff2e2;
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 13px;
+    margin-top: 14px;
+    line-height: 1.5;
+  }
+  .mini-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 90px;
+    overflow-x: auto;
+  }
+  .mini-bar-col {
+    flex: 1 0 4px;
+    min-width: 4px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    height: 100%;
+  }
+  .mini-bar {
+    width: 100%;
+    background: var(--accent);
+    border-radius: 1px 1px 0 0;
+    min-height: 1px;
+  }
+  .mini-bar.anomaly { background: var(--bad); }
+
+  .panel h2 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .sub-note {
+    text-transform: none;
+    font-weight: 400;
+    letter-spacing: 0;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .export-btn {
+    background: transparent;
+    border: 1px solid var(--panel-border);
+    color: var(--muted);
+    font-size: 11px;
+    padding: 4px 9px;
+    border-radius: 6px;
+    cursor: pointer;
+    text-transform: none;
+    letter-spacing: 0;
+    flex-shrink: 0;
+  }
+  .export-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  table.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  table.data-table th, table.data-table td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--panel-border);
+  }
+  table.data-table th {
+    color: var(--muted);
+    font-weight: 500;
+    text-transform: uppercase;
+    font-size: 11px;
+    letter-spacing: 0.03em;
+  }
+  table.data-table td { font-variant-numeric: tabular-nums; }
+  .cohort-cell {
+    display: inline-block;
+    min-width: 42px;
+    text-align: center;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--accent-dim);
+  }
+
+  .compare-controls {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }
+  #compareSelect {
+    background: var(--bg);
+    border: 1px solid var(--panel-border);
+    color: var(--text);
+    border-radius: 7px;
+    padding: 6px;
+    min-width: 220px;
+    font-size: 13px;
+  }
+  #compareSelect option { padding: 4px 6px; }
+
+  .completeness-bar {
+    display: inline-block;
+    width: 100px;
+    height: 6px;
+    background: var(--panel-border);
+    border-radius: 3px;
+    overflow: hidden;
+    vertical-align: middle;
+    margin-right: 8px;
+  }
+  .completeness-fill {
+    height: 100%;
+    background: var(--accent);
+  }
+
+  .badge {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 5px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  .badge.ready { background: var(--accent-dim); color: #dff2e2; }
+  .badge.not-ready { background: #3a2420; color: #f0b5aa; }
+
+  .live-order-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--panel-border);
+    font-size: 13px;
+  }
+  .live-order-row:last-child { border-bottom: none; }
+  .live-order-main { display: flex; flex-direction: column; gap: 2px; }
+  .live-order-meta { color: var(--muted); font-size: 12px; }
+  .live-order-row.new { animation: flashIn 1.5s ease-out; }
+  @keyframes flashIn {
+    0% { background: var(--accent-dim); }
+    100% { background: transparent; }
+  }
+
+  .funnel-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 10px;
+    font-size: 13px;
+  }
+  .funnel-label { width: 170px; flex-shrink: 0; color: var(--muted); }
+  .funnel-bar-track {
+    flex: 1;
+    height: 26px;
+    background: var(--bg);
+    border-radius: 5px;
+    overflow: hidden;
+  }
+  .funnel-bar-fill {
+    height: 100%;
+    background: var(--accent);
+    display: flex;
+    align-items: center;
+    padding-left: 10px;
+    color: #0e1210;
+    font-weight: 600;
+    font-size: 12px;
+    white-space: nowrap;
+    min-width: 34px;
+  }
+  .funnel-drop { width: 70px; text-align: right; color: var(--muted); font-size: 12px; flex-shrink: 0; }
+
+  #refreshBtn {
+    background: transparent;
+    border: 1px solid var(--panel-border);
+    color: var(--muted);
+    font-size: 12px;
+    padding: 6px 12px;
+    border-radius: 7px;
+    cursor: pointer;
+  }
+  #refreshBtn:hover { border-color: var(--accent); color: var(--accent); }
+
+  .chart-range-controls {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .range-chip {
+    background: var(--bg);
+    border: 1px solid var(--panel-border);
+    color: var(--muted);
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .range-chip:hover { border-color: var(--accent); }
+  .range-chip.active {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: #dff2e2;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>QavaEat Analytics</h1>
+    <div style="display:flex; align-items:center; gap:12px;">
+      <div id="status"><span class="dot"></span><span id="statusText">Checking connection…</span></div>
+      <button id="refreshBtn">↻ Refresh</button>
+    </div>
+  </header>
+
+  <div id="errorArea"></div>
+
+  <div class="panel" id="filterPanel">
+    <h2>Filter by day</h2>
+    <div class="filter-bar">
+      <button class="filter-btn active" data-range="today">Today</button>
+      <button class="filter-btn" data-range="yesterday">Yesterday</button>
+      <button class="filter-btn" data-range="7d">Last 7 days</button>
+      <button class="filter-btn" data-range="30d">Last 30 days</button>
+      <button class="filter-btn" data-range="90d">Last 90 days</button>
+      <button class="filter-btn" data-range="180d">Last 180 days</button>
+      <button class="filter-btn" data-range="365d">Last 365 days</button>
+      <input type="date" id="customDate" title="Single day" />
+      <span class="range-sep">or</span>
+      <input type="date" id="rangeFrom" title="From" />
+      <span class="range-sep">to</span>
+      <input type="date" id="rangeTo" title="To" />
+      <button class="filter-btn" id="applyRangeBtn">Apply range</button>
+    </div>
+    <div class="range-label" id="rangeLabel"></div>
+    <div class="filter-bar">
+      <label class="filter-select-label">Kitchen:
+        <select id="kitchenFilter"><option value="">All kitchens</option></select>
+      </label>
+      <label class="filter-select-label">Order status:
+        <select id="statusFilter"><option value="">All statuses</option></select>
+      </label>
+    </div>
+    <div class="cards" id="rangeCards"></div>
+
+    <div class="model-section-title">Signups within this range</div>
+    <div id="rangeSignupChart"></div>
+
+    <div class="model-section-title">Signup details <span class="sub-note" id="signupDetailCount"></span><button class="export-btn" data-export="signupDetails">Export CSV</button></div>
+    <div id="signupDetailWrap"></div>
+
+    <div class="empty-note" style="margin-top:12px;">
+      <strong>Logins aren't shown</strong> — the <code>users</code> table has no
+      last-login timestamp, only <code>createdAt</code> (signup time). If your app
+      starts recording login events somewhere, point this panel at that table and
+      login detail can be added here too.
+    </div>
+  </div>
+
+  <div class="cards" id="summaryCards"></div>
+
+  <div class="panel">
+    <h2>Signups <span class="sub-note" id="signupRangeLabel">last 30 days</span><button class="export-btn" data-export="signups">Export CSV</button></h2>
+    <div class="chart-range-controls" data-chart="signup">
+      <button class="range-chip active" data-days="30">30d</button>
+      <button class="range-chip" data-days="90">90d</button>
+      <button class="range-chip" data-days="180">180d</button>
+      <button class="range-chip" data-days="365">365d</button>
+    </div>
+    <div id="signupChart"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Users by role<button class="export-btn" data-export="roles">Export CSV</button></h2>
+    <div class="row-list" id="roleList"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Sign-in method<button class="export-btn" data-export="providers">Export CSV</button></h2>
+    <div class="row-list" id="providerList"></div>
+  </div>
+
+  <div class="cards" id="revenueCards"></div>
+
+  <div class="panel">
+    <h2>Revenue <span class="sub-note" id="revenueRangeLabel">last 30 days</span><button class="export-btn" data-export="revenueTrend">Export CSV</button></h2>
+    <div class="chart-range-controls" data-chart="revenue">
+      <button class="range-chip active" data-days="30">30d</button>
+      <button class="range-chip" data-days="90">90d</button>
+      <button class="range-chip" data-days="180">180d</button>
+      <button class="range-chip" data-days="365">365d</button>
+    </div>
+    <div id="revenueChart"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Orders by status<button class="export-btn" data-export="orderStatus">Export CSV</button></h2>
+    <div class="row-list" id="orderStatusList"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Payments by status<button class="export-btn" data-export="paymentStatus">Export CSV</button></h2>
+    <div class="row-list" id="paymentStatusList"></div>
+  </div>
+
+  <div class="cards" id="chefEarningsCards"></div>
+  <div class="panel">
+    <h2>Top chefs by earnings<button class="export-btn" data-export="chefEarnings">Export CSV</button></h2>
+    <div class="row-list" id="chefEarningsList"></div>
+  </div>
+  <div class="panel">
+    <h2>Payout status<button class="export-btn" data-export="payoutStatus">Export CSV</button></h2>
+    <div class="row-list" id="payoutStatusList"></div>
+  </div>
+
+  <div class="cards" id="mealPlanCards"></div>
+  <div class="panel">
+    <h2>Meal plans by status<button class="export-btn" data-export="mealPlanStatus">Export CSV</button></h2>
+    <div class="row-list" id="mealPlanStatusList"></div>
+  </div>
+  <div class="panel">
+    <h2>Subscriptions by status<button class="export-btn" data-export="subscriptionStatus">Export CSV</button></h2>
+    <div class="row-list" id="subscriptionStatusList"></div>
+  </div>
+  <div class="panel">
+    <h2>Top meal plans by subscribers<button class="export-btn" data-export="topMealPlans">Export CSV</button></h2>
+    <div class="row-list" id="topMealPlansList"></div>
+  </div>
+
+  <div class="cards" id="cartAbandonCards"></div>
+  <div class="panel">
+    <h2>Cart items by type<button class="export-btn" data-export="cartItems">Export CSV</button></h2>
+    <div class="row-list" id="cartItemsList"></div>
+  </div>
+
+  <div class="cards" id="reviewsCards"></div>
+  <div class="panel">
+    <h2>Reviews by rating<button class="export-btn" data-export="reviewsByRating">Export CSV</button></h2>
+    <div class="row-list" id="reviewsByRatingList"></div>
+  </div>
+  <div class="panel">
+    <h2>Top reviewed chefs<button class="export-btn" data-export="reviewsByBusiness">Export CSV</button></h2>
+    <div class="row-list" id="reviewsByBusinessList"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Cohort retention <span class="sub-note">(% of each signup cohort that ordered again)</span><button class="export-btn" data-export="cohort">Export CSV</button></h2>
+    <div id="cohortTableWrap"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Compare kitchens</h2>
+    <div class="compare-controls">
+      <select id="compareSelect" multiple size="6"></select>
+      <button id="compareBtn" class="filter-btn">Compare selected</button>
+    </div>
+    <div id="compareTableWrap"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Reorder score <span class="sub-note">(% of customers who ordered again from the same kitchen)</span><button class="export-btn" data-export="reorderScore">Export CSV</button></h2>
+    <div id="reorderTableWrap"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Onboarding completeness <span class="sub-note">(profile fields filled in, beyond signup requirements)</span><button class="export-btn" data-export="onboardingScore">Export CSV</button></h2>
+    <div id="onboardingTableWrap"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Coverage map</h2>
+    <div id="coverageMap" style="height: 360px; border-radius: 8px; overflow: hidden;"></div>
+  </div>
+
+  <div class="cards" id="pricingCards"></div>
+  <div class="panel">
+    <h2>Average price by tag <span class="sub-note">(tags with 2+ items)</span><button class="export-btn" data-export="pricingByTag">Export CSV</button></h2>
+    <div id="pricingByTagWrap"></div>
+  </div>
+  <div class="panel">
+    <h2>Average price by meal time<button class="export-btn" data-export="pricingByMealtime">Export CSV</button></h2>
+    <div class="row-list" id="pricingByMealtimeList"></div>
+  </div>
+  <div class="panel">
+    <h2>Price outliers <span class="sub-note">(30%+ above/below the average for similar-tagged items)</span><button class="export-btn" data-export="priceOutliers">Export CSV</button></h2>
+    <div id="priceOutliersWrap"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Live orders <span class="sub-note" id="liveOrdersStatus">(connecting…)</span></h2>
+    <div id="liveOrdersWrap"></div>
+  </div>
+
+  <div class="panel">
+    <h2>ML readiness tracker <span class="sub-note">(data volume/quality thresholds — rules of thumb, not hard requirements)</span></h2>
+    <div id="mlReadinessWrap"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Model explorer <span class="sub-note">(what each model would use, plus a live look at your actual data)</span></h2>
+    <div id="modelExplorerWrap"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Customer journey <span class="sub-note">(funnel from signup to repeat purchase, subscription, and review)</span></h2>
+    <div id="journeyFunnelWrap"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Logins</h2>
+    <div class="empty-note">
+      The <code>users</code> table doesn't store a last-login timestamp, so login activity
+      can't be shown here. If login events are logged elsewhere (e.g. a sessions or auth-log
+      table), point this dashboard at that table and this panel can be filled in.
+    </div>
+  </div>
+</div>
+
+<script>
+const API_BASE = ''; // same origin — backend serves this file too
+
+async function fetchJSON(path) {
+  const res = await fetch(API_BASE + path);
+  if (!res.ok) throw new Error(`${path} returned ${res.status}`);
+  return res.json();
+}
+
+function setStatus(ok, text) {
+  document.querySelector('#status .dot').className = 'dot ' + (ok ? 'ok' : 'err');
+  document.getElementById('statusText').textContent = text;
+}
+
+function showError(msg) {
+  document.getElementById('errorArea').innerHTML = `
+    <div class="error-box">
+      <strong>Couldn't load data.</strong> ${msg}
+      <br>Confirm the backend is running and DATABASE_URL in .env is correct.
+    </div>`;
+}
+
+function renderCards(summary) {
+  const cards = [
+    { label: 'Total users', num: summary.total_users },
+    { label: 'Active', num: summary.active_users },
+    { label: 'Inactive', num: summary.inactive_users },
+    { label: 'Verified email', num: summary.verified_users },
+    { label: 'Signups (7d)', num: summary.signups_last_7_days },
+    { label: 'Signups (30d)', num: summary.signups_last_30_days },
+  ];
+  document.getElementById('summaryCards').innerHTML = cards.map(c => `
+    <div class="card">
+      <div class="num">${Number(c.num).toLocaleString()}</div>
+      <div class="label">${c.label}</div>
+    </div>
+  `).join('');
+}
+
+function renderSignupChart(rows) {
+  const max = Math.max(1, ...rows.map(r => Number(r.signups)));
+  const el = document.getElementById('signupChart');
+  if (rows.length === 0) {
+    el.innerHTML = '<div class="empty-note">No signups recorded in this window.</div>';
+    return;
+  }
+  el.innerHTML = rows.map(r => {
+    const pct = Math.round((Number(r.signups) / max) * 100);
+    return `<div class="bar-col" title="${r.day}: ${r.signups} signups">
+      <div class="bar" style="height:${Math.max(pct, 3)}%"></div>
+    </div>`;
+  }).join('');
+}
+
+function renderRowList(elId, rows, keyField, valueField, formatter) {
+  valueField = valueField || 'count';
+  const el = document.getElementById(elId);
+  if (rows.length === 0) {
+    el.innerHTML = '<div class="empty-note">No data.</div>';
+    return;
+  }
+  const max = Math.max(1, ...rows.map(r => Number(r[valueField])));
+  el.innerHTML = rows.map(r => {
+    const rawVal = Number(r[valueField]);
+    const pct = Math.round((rawVal / max) * 100);
+    const displayVal = formatter ? formatter(rawVal) : rawVal;
+    return `<div class="row-item">
+      <div class="name">${r[keyField] ?? '—'}</div>
+      <div class="track"><div class="fill" style="width:${pct}%"></div></div>
+      <div class="count">${displayVal}</div>
+    </div>`;
+  }).join('');
+}
+
+function formatCurrency(n) {
+  return 'KSh ' + Number(n).toLocaleString(undefined, { maximumFractionDigits: 0 });
+}
+
+function renderRevenueCards(orderSummary, revenueSummary) {
+  const cards = [
+    { label: 'Total orders', num: Number(orderSummary.total_orders).toLocaleString() },
+    { label: 'Orders (7d)', num: Number(orderSummary.orders_last_7_days).toLocaleString() },
+    { label: 'Orders (30d)', num: Number(orderSummary.orders_last_30_days).toLocaleString() },
+    { label: 'Avg order value', num: formatCurrency(orderSummary.avg_order_value) },
+    { label: 'Total revenue', num: formatCurrency(revenueSummary.total_revenue) },
+    { label: 'Revenue (7d)', num: formatCurrency(revenueSummary.revenue_last_7_days) },
+    { label: 'Revenue (30d)', num: formatCurrency(revenueSummary.revenue_last_30_days) },
+    { label: 'Platform fees', num: formatCurrency(revenueSummary.total_platform_fee) },
+  ];
+  document.getElementById('revenueCards').innerHTML = cards.map(c => `
+    <div class="card">
+      <div class="num">${c.num}</div>
+      <div class="label">${c.label}</div>
+    </div>
+  `).join('');
+}
+
+function renderRevenueChart(rows) {
+  const max = Math.max(1, ...rows.map(r => Number(r.revenue)));
+  const el = document.getElementById('revenueChart');
+  if (rows.length === 0) {
+    el.innerHTML = '<div class="empty-note">No paid payments recorded in this window.</div>';
+    return;
+  }
+  el.innerHTML = rows.map(r => {
+    const pct = Math.round((Number(r.revenue) / max) * 100);
+    return `<div class="bar-col" title="${r.day}: ${formatCurrency(r.revenue)}">
+      <div class="bar" style="height:${Math.max(pct, 3)}%"></div>
+    </div>`;
+  }).join('');
+}
+
+const exportState = {};
+
+function arrayToCSV(rows) {
+  if (!rows || rows.length === 0) return '';
+  const headers = Object.keys(rows[0]);
+  const escape = (v) => {
+    if (v === null || v === undefined) return '';
+    const s = String(v);
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const lines = [headers.join(',')];
+  rows.forEach(r => lines.push(headers.map(h => escape(r[h])).join(',')));
+  return lines.join('\n');
+}
+
+function downloadCSV(filename, rows) {
+  const csv = arrayToCSV(rows);
+  if (!csv) return;
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename.endsWith('.csv') ? filename : filename + '.csv';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('.export-btn');
+  if (!btn) return;
+  const key = btn.dataset.export;
+  const rows = exportState[key];
+  if (!rows || rows.length === 0) return;
+  downloadCSV(`${key}.csv`, rows);
+});
+
+async function loadSignupChart(days) {
+  try {
+    const rows = await fetchJSON(`/api/signups?days=${days}`);
+    renderSignupChart(rows);
+    document.getElementById('signupRangeLabel').textContent = `last ${days} days`;
+    exportState.signups = rows;
+  } catch (e) {
+    document.getElementById('signupChart').innerHTML = `<div class="empty-note">Couldn't load signups: ${e.message}</div>`;
+  }
+}
+
+async function loadRevenueChart(days) {
+  try {
+    const rows = await fetchJSON(`/api/revenue-trend?days=${days}`);
+    renderRevenueChart(rows);
+    document.getElementById('revenueRangeLabel').textContent = `last ${days} days`;
+    exportState.revenueTrend = rows;
+  } catch (e) {
+    document.getElementById('revenueChart').innerHTML = `<div class="empty-note">Couldn't load revenue trend: ${e.message}</div>`;
+  }
+}
+
+document.querySelectorAll('.chart-range-controls').forEach(controls => {
+  controls.addEventListener('click', (e) => {
+    const chip = e.target.closest('.range-chip');
+    if (!chip) return;
+    controls.querySelectorAll('.range-chip').forEach(c => c.classList.remove('active'));
+    chip.classList.add('active');
+    const days = parseInt(chip.dataset.days);
+    const chartType = controls.dataset.chart;
+    if (chartType === 'signup') loadSignupChart(days);
+    if (chartType === 'revenue') loadRevenueChart(days);
+  });
+});
+
+function toDateStr(d) {
+  return d.toISOString().slice(0, 10);
+}
+
+function getRangeDates(range, customDateStr) {
+  const today = new Date();
+  const y = new Date(today); y.setDate(y.getDate() - 1);
+  const weekAgo = new Date(today); weekAgo.setDate(weekAgo.getDate() - 6);
+  const monthAgo = new Date(today); monthAgo.setDate(monthAgo.getDate() - 29);
+  const ninetyAgo = new Date(today); ninetyAgo.setDate(ninetyAgo.getDate() - 89);
+  const oneEightyAgo = new Date(today); oneEightyAgo.setDate(oneEightyAgo.getDate() - 179);
+  const yearAgo = new Date(today); yearAgo.setDate(yearAgo.getDate() - 364);
+
+  switch (range) {
+    case 'today': return { from: toDateStr(today), to: toDateStr(today), label: 'Today' };
+    case 'yesterday': return { from: toDateStr(y), to: toDateStr(y), label: 'Yesterday' };
+    case '7d': return { from: toDateStr(weekAgo), to: toDateStr(today), label: 'Last 7 days' };
+    case '30d': return { from: toDateStr(monthAgo), to: toDateStr(today), label: 'Last 30 days' };
+    case '90d': return { from: toDateStr(ninetyAgo), to: toDateStr(today), label: 'Last 90 days' };
+    case '180d': return { from: toDateStr(oneEightyAgo), to: toDateStr(today), label: 'Last 180 days' };
+    case '365d': return { from: toDateStr(yearAgo), to: toDateStr(today), label: 'Last 365 days' };
+    case 'custom': return { from: customDateStr, to: customDateStr, label: customDateStr };
+    default: return { from: toDateStr(today), to: toDateStr(today), label: 'Today' };
+  }
+}
+
+function renderRangeCards(stats, label) {
+  document.getElementById('rangeLabel').textContent = label;
+  const cards = [
+    { label: 'Signups', num: Number(stats.signups).toLocaleString() },
+    { label: 'Orders', num: Number(stats.orders).toLocaleString() },
+    { label: 'Order value', num: formatCurrency(stats.order_value) },
+    { label: 'Payments', num: Number(stats.payments_count).toLocaleString() },
+    { label: 'Revenue', num: formatCurrency(stats.revenue) },
+  ];
+  document.getElementById('rangeCards').innerHTML = cards.map(c => `
+    <div class="card">
+      <div class="num">${c.num}</div>
+      <div class="label">${c.label}</div>
+    </div>
+  `).join('');
+
+  // Signup breakdown chart for this range
+  const chartEl = document.getElementById('rangeSignupChart');
+  if (!stats.dailySignups || stats.dailySignups.length === 0) {
+    chartEl.innerHTML = '<div class="empty-note">No signups in this range.</div>';
+  } else {
+    chartEl.innerHTML = renderMiniBars(stats.dailySignups, 'signups');
+  }
+
+  // Signup detail table
+  const detailWrap = document.getElementById('signupDetailWrap');
+  const countLabel = document.getElementById('signupDetailCount');
+  const details = stats.signupDetails || [];
+  countLabel.textContent = details.length >= 100 ? '(showing most recent 100)' : `(${details.length})`;
+  if (details.length === 0) {
+    detailWrap.innerHTML = '<div class="empty-note">No signups in this range.</div>';
+  } else {
+    detailWrap.innerHTML = `
+      <table class="data-table"><thead><tr><th>Email</th><th>Role</th><th>Provider</th><th>Verified</th><th>Signed up</th></tr></thead><tbody>
+        ${details.map(d => `<tr>
+          <td>${d.email}</td>
+          <td>${d.role}</td>
+          <td>${d.provider}</td>
+          <td>${d.emailVerified ? 'Yes' : 'No'}</td>
+          <td>${new Date(d.createdAt).toLocaleString()}</td>
+        </tr>`).join('')}
+      </tbody></table>`;
+  }
+  exportState.signupDetails = details;
+}
+
+let currentRangeFrom = null;
+let currentRangeTo = null;
+let currentRangeLabel = null;
+
+async function loadRangeStats(from, to, label) {
+  currentRangeFrom = from;
+  currentRangeTo = to;
+  currentRangeLabel = label;
+
+  const kitchenId = document.getElementById('kitchenFilter').value;
+  const status = document.getElementById('statusFilter').value;
+  let url = `/api/range-stats?from=${from}&to=${to}`;
+  if (kitchenId) url += `&businessId=${encodeURIComponent(kitchenId)}`;
+  if (status) url += `&status=${encodeURIComponent(status)}`;
+
+  try {
+    const stats = await fetchJSON(url);
+    renderRangeCards(stats, label);
+  } catch (e) {
+    document.getElementById('rangeCards').innerHTML =
+      `<div class="empty-note">Couldn't load this range: ${e.message}</div>`;
+  }
+}
+
+function reapplyCurrentRange() {
+  if (currentRangeFrom && currentRangeTo) {
+    loadRangeStats(currentRangeFrom, currentRangeTo, currentRangeLabel);
+  }
+}
+
+async function loadRange(range, customDateStr) {
+  const { from, to, label } = getRangeDates(range, customDateStr);
+  loadRangeStats(from, to, label);
+}
+
+let filterDropdownsPopulated = false;
+
+async function populateFilterDropdowns() {
+  if (filterDropdownsPopulated) return;
+  filterDropdownsPopulated = true;
+
+  try {
+    const kitchens = await fetchJSON('/api/kitchens-list');
+    const kitchenSelect = document.getElementById('kitchenFilter');
+    kitchens.forEach(k => {
+      const opt = document.createElement('option');
+      opt.value = k.id;
+      opt.textContent = k.name;
+      kitchenSelect.appendChild(opt);
+    });
+  } catch (e) { /* dropdown just stays as "All kitchens" */ }
+
+  try {
+    const statuses = await fetchJSON('/api/orders-by-status');
+    const statusSelect = document.getElementById('statusFilter');
+    statuses.forEach(s => {
+      const opt = document.createElement('option');
+      opt.value = s.status;
+      opt.textContent = s.status;
+      statusSelect.appendChild(opt);
+    });
+  } catch (e) { /* dropdown just stays as "All statuses" */ }
+
+  document.getElementById('kitchenFilter').addEventListener('change', reapplyCurrentRange);
+  document.getElementById('statusFilter').addEventListener('change', reapplyCurrentRange);
+}
+
+let filterBarSetup = false;
+
+function setupFilterBar() {
+  if (filterBarSetup) return;
+  filterBarSetup = true;
+
+  const buttons = document.querySelectorAll('.filter-bar .filter-btn[data-range]');
+  const dateInput = document.getElementById('customDate');
+  const fromInput = document.getElementById('rangeFrom');
+  const toInput = document.getElementById('rangeTo');
+  const today = toDateStr(new Date());
+  dateInput.max = today;
+  fromInput.max = today;
+  toInput.max = today;
+
+  buttons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      buttons.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      dateInput.value = '';
+      fromInput.value = '';
+      toInput.value = '';
+      loadRange(btn.dataset.range);
+    });
+  });
+
+  dateInput.addEventListener('change', () => {
+    if (!dateInput.value) return;
+    buttons.forEach(b => b.classList.remove('active'));
+    fromInput.value = '';
+    toInput.value = '';
+    loadRange('custom', dateInput.value);
+  });
+
+  document.getElementById('applyRangeBtn').addEventListener('click', () => {
+    if (!fromInput.value || !toInput.value) {
+      document.getElementById('rangeCards').innerHTML =
+        '<div class="empty-note">Pick both a "from" and "to" date, then click Apply range.</div>';
+      return;
+    }
+    if (fromInput.value > toInput.value) {
+      document.getElementById('rangeCards').innerHTML =
+        '<div class="empty-note">"From" date must be before "to" date.</div>';
+      return;
+    }
+    buttons.forEach(b => b.classList.remove('active'));
+    dateInput.value = '';
+    const label = `${fromInput.value} → ${toInput.value}`;
+    loadRangeStats(fromInput.value, toInput.value, label);
+  });
+
+  populateFilterDropdowns();
+  loadRange('today');
+}
+
+async function init() {
+  setupFilterBar();
+  reapplyCurrentRange();
+
+  try {
+    const health = await fetchJSON('/api/health');
+    setStatus(true, `Connected as ${health.current_user}`);
+  } catch (e) {
+    setStatus(false, 'Connection failed');
+    showError(e.message);
+    return;
+  }
+
+  try {
+    const [summary, roles, providers] = await Promise.all([
+      fetchJSON('/api/summary'),
+      fetchJSON('/api/roles'),
+      fetchJSON('/api/providers'),
+    ]);
+    renderCards(summary);
+    renderRowList('roleList', roles, 'role');
+    renderRowList('providerList', providers, 'provider');
+    exportState.roles = roles;
+    exportState.providers = providers;
+  } catch (e) {
+    showError(e.message);
+  }
+  loadSignupChart(30);
+
+  try {
+    const [orderSummary, revenueSummary, orderStatus, paymentStatus] = await Promise.all([
+      fetchJSON('/api/orders-summary'),
+      fetchJSON('/api/revenue-summary'),
+      fetchJSON('/api/orders-by-status'),
+      fetchJSON('/api/payment-status'),
+    ]);
+    renderRevenueCards(orderSummary, revenueSummary);
+    renderRowList('orderStatusList', orderStatus, 'status');
+    renderRowList('paymentStatusList', paymentStatus, 'status');
+    exportState.orderStatus = orderStatus;
+    exportState.paymentStatus = paymentStatus;
+  } catch (e) {
+    showError(e.message);
+  }
+  loadRevenueChart(30);
+
+  // Chef Earnings
+  try {
+    const [earningsSummary, earningsByBusiness, payoutStatus] = await Promise.all([
+      fetchJSON('/api/chef-earnings-summary'),
+      fetchJSON('/api/chef-earnings-by-business'),
+      fetchJSON('/api/payout-status'),
+    ]);
+    document.getElementById('chefEarningsCards').innerHTML = [
+      { label: 'Total payouts', num: formatCurrency(earningsSummary.total_payouts) },
+      { label: 'Paid out', num: formatCurrency(earningsSummary.total_paid) },
+      { label: 'Pending payouts', num: formatCurrency(earningsSummary.total_pending) },
+      { label: 'Chefs with payouts', num: earningsSummary.chefs_with_payouts },
+    ].map(c => `<div class="card"><div class="num">${c.num}</div><div class="label">${c.label}</div></div>`).join('');
+    renderRowList('chefEarningsList', earningsByBusiness, 'business_name', 'total_earned', formatCurrency);
+    renderRowList('payoutStatusList', payoutStatus, 'status', 'amount', formatCurrency);
+    exportState.chefEarnings = earningsByBusiness;
+    exportState.payoutStatus = payoutStatus;
+  } catch (e) {
+    showError(e.message);
+  }
+
+  // Meal Plans / MRR
+  try {
+    const [mpSummary, mpByStatus, subByStatus, topPlans] = await Promise.all([
+      fetchJSON('/api/meal-plans-summary'),
+      fetchJSON('/api/meal-plans-by-status'),
+      fetchJSON('/api/subscriptions-by-status'),
+      fetchJSON('/api/top-meal-plans'),
+    ]);
+    document.getElementById('mealPlanCards').innerHTML = [
+      { label: 'Total plans', num: mpSummary.total_plans },
+      { label: 'Active plans', num: mpSummary.active_plans },
+      { label: 'Total subscribers', num: mpSummary.total_subscribers },
+      { label: 'Active subscriptions', num: mpSummary.active_subscriptions },
+      { label: 'Subscription revenue', num: formatCurrency(mpSummary.total_subscription_revenue) },
+      { label: 'Avg plan price', num: formatCurrency(mpSummary.avg_plan_price) },
+    ].map(c => `<div class="card"><div class="num">${c.num}</div><div class="label">${c.label}</div></div>`).join('');
+    renderRowList('mealPlanStatusList', mpByStatus, 'status');
+    renderRowList('subscriptionStatusList', subByStatus, 'status');
+    const topEl = document.getElementById('topMealPlansList');
+    topEl.innerHTML = topPlans.length === 0 ? '<div class="empty-note">No plans yet.</div>' :
+      topPlans.map(p => `<div class="row-item">
+        <div class="name">${p.name} — ${p.business_name}</div>
+        <div class="track"><div class="fill" style="width:${Math.min(100, p.currentSubscribers * 5)}%"></div></div>
+        <div class="count">${p.currentSubscribers} subs</div>
+      </div>`).join('');
+    exportState.mealPlanStatus = mpByStatus;
+    exportState.subscriptionStatus = subByStatus;
+    exportState.topMealPlans = topPlans;
+  } catch (e) {
+    showError(e.message);
+  }
+
+  // Cart Abandon
+  try {
+    const [cartSummary, cartItems] = await Promise.all([
+      fetchJSON('/api/cart-abandon-summary'),
+      fetchJSON('/api/cart-items-breakdown'),
+    ]);
+    document.getElementById('cartAbandonCards').innerHTML = [
+      { label: 'Total carts', num: cartSummary.total_carts },
+      { label: 'Carts with items', num: cartSummary.carts_with_items },
+      { label: 'Abandoned (24h+)', num: cartSummary.abandoned_carts_24h },
+    ].map(c => `<div class="card"><div class="num">${c.num}</div><div class="label">${c.label}</div></div>`).join('');
+    renderRowList('cartItemsList', cartItems, 'itemType');
+    exportState.cartItems = cartItems;
+  } catch (e) {
+    showError(e.message);
+  }
+
+  // Reviews
+  try {
+    const [reviewsSummary, byRating, byBusiness] = await Promise.all([
+      fetchJSON('/api/reviews-summary'),
+      fetchJSON('/api/reviews-by-rating'),
+      fetchJSON('/api/reviews-by-business'),
+    ]);
+    document.getElementById('reviewsCards').innerHTML = [
+      { label: 'Total reviews', num: reviewsSummary.total_reviews },
+      { label: 'Avg rating', num: Number(reviewsSummary.avg_rating).toFixed(2) },
+      { label: 'Reviews (30d)', num: reviewsSummary.reviews_last_30_days },
+    ].map(c => `<div class="card"><div class="num">${c.num}</div><div class="label">${c.label}</div></div>`).join('');
+    renderRowList('reviewsByRatingList', byRating, 'rating');
+    const bizEl = document.getElementById('reviewsByBusinessList');
+    bizEl.innerHTML = byBusiness.length === 0 ? '<div class="empty-note">No reviews yet.</div>' :
+      byBusiness.map(b => `<div class="row-item">
+        <div class="name">${b.business_name}</div>
+        <div class="track"><div class="fill" style="width:${Math.min(100, Number(b.avg_rating) * 20)}%"></div></div>
+        <div class="count">${Number(b.avg_rating).toFixed(1)}★ (${b.review_count})</div>
+      </div>`).join('');
+    exportState.reviewsByRating = byRating;
+    exportState.reviewsByBusiness = byBusiness;
+  } catch (e) {
+    showError(e.message);
+  }
+
+  // Cohort Retention
+  try {
+    const cohortRows = await fetchJSON('/api/cohort-retention');
+    renderCohortTable(cohortRows);
+  } catch (e) {
+    showError(e.message);
+  }
+
+  // Compare / Reorder Score / Onboarding / Coverage Map
+  setupCompare();
+  loadReorderScore();
+  loadOnboardingScore();
+  loadCoverageMap();
+  loadPricingIntelligence();
+  startLiveOrders();
+  loadMlReadiness();
+  loadModelExplorer();
+  loadCustomerJourney();
+}
+
+document.getElementById('refreshBtn').addEventListener('click', () => {
+  loadInitialLiveOrders();
+  init();
+});
+
+function renderCohortTable(rows) {
+  const wrap = document.getElementById('cohortTableWrap');
+  if (rows.length === 0) {
+    wrap.innerHTML = '<div class="empty-note">Not enough signup history yet to build cohorts.</div>';
+    return;
+  }
+  // Pivot: cohort_month -> { cohort_size, [month_offset]: active_users }
+  const cohorts = {};
+  rows.forEach(r => {
+    if (!cohorts[r.cohort_month]) cohorts[r.cohort_month] = { size: Number(r.cohort_size), offsets: {} };
+    if (r.month_offset !== null) {
+      cohorts[r.cohort_month].offsets[r.month_offset] = Number(r.active_users);
+    }
+  });
+  const months = Object.keys(cohorts).sort();
+  const maxOffset = 5;
+
+  let html = '<table class="data-table"><thead><tr><th>Cohort</th><th>Users</th>';
+  for (let i = 0; i <= maxOffset; i++) html += `<th>M${i}</th>`;
+  html += '</tr></thead><tbody>';
+
+  months.forEach(m => {
+    const c = cohorts[m];
+    html += `<tr><td>${m}</td><td>${c.size}</td>`;
+    for (let i = 0; i <= maxOffset; i++) {
+      const active = c.offsets[i] || 0;
+      const pct = c.size > 0 ? Math.round((active / c.size) * 100) : 0;
+      html += `<td>${i === 0 || c.offsets[i] !== undefined ? `<span class="cohort-cell">${pct}%</span>` : '—'}</td>`;
+    }
+    html += '</tr>';
+  });
+  html += '</tbody></table>';
+  wrap.innerHTML = html;
+
+  exportState.cohort = months.map(m => {
+    const c = cohorts[m];
+    const row = { cohort_month: m, cohort_size: c.size };
+    for (let i = 0; i <= maxOffset; i++) row[`month_${i}_pct`] = c.size > 0 ? Math.round(((c.offsets[i] || 0) / c.size) * 100) : 0;
+    return row;
+  });
+}
+
+// --- Pricing Intelligence ---
+
+async function loadPricingIntelligence() {
+  try {
+    const overview = await fetchJSON('/api/pricing-overview');
+    document.getElementById('pricingCards').innerHTML = [
+      { label: 'Menu items', num: overview.total_items },
+      { label: 'Avg price', num: formatCurrency(overview.avg_price) },
+      { label: 'Median price', num: formatCurrency(overview.median_price) },
+      { label: 'Min / Max', num: `${formatCurrency(overview.min_price)} – ${formatCurrency(overview.max_price)}` },
+      { label: 'Untagged items', num: overview.untagged_items },
+    ].map(c => `<div class="card"><div class="num">${c.num}</div><div class="label">${c.label}</div></div>`).join('');
+  } catch (e) {
+    showError(e.message);
+  }
+
+  try {
+    const rows = await fetchJSON('/api/pricing-by-tag');
+    const wrap = document.getElementById('pricingByTagWrap');
+    if (rows.length === 0) {
+      wrap.innerHTML = '<div class="empty-note">Not enough tagged items yet to compare — most menu items have no tags set.</div>';
+    } else {
+      let html = '<table class="data-table"><thead><tr><th>Tag</th><th>Items</th><th>Avg price</th><th>Min</th><th>Max</th></tr></thead><tbody>';
+      rows.forEach(r => {
+        html += `<tr><td>${r.tag}</td><td>${r.item_count}</td><td>${formatCurrency(r.avg_price)}</td><td>${formatCurrency(r.min_price)}</td><td>${formatCurrency(r.max_price)}</td></tr>`;
+      });
+      html += '</tbody></table>';
+      wrap.innerHTML = html;
+    }
+    exportState.pricingByTag = rows;
+  } catch (e) {
+    showError(e.message);
+  }
+
+  try {
+    const rows = await fetchJSON('/api/pricing-by-mealtime');
+    renderRowList('pricingByMealtimeList', rows, 'meal_time', 'avg_price', formatCurrency);
+    exportState.pricingByMealtime = rows;
+  } catch (e) {
+    showError(e.message);
+  }
+
+  try {
+    const rows = await fetchJSON('/api/price-outliers');
+    const wrap = document.getElementById('priceOutliersWrap');
+    if (rows.length === 0) {
+      wrap.innerHTML = '<div class="empty-note">No notable outliers found (or not enough tagged items to compare against yet).</div>';
+    } else {
+      let html = '<table class="data-table"><thead><tr><th>Item</th><th>Kitchen</th><th>Tag group</th><th>Price</th><th>Tag avg</th><th>Diff</th></tr></thead><tbody>';
+      rows.forEach(r => {
+        const diffColor = r.pct_diff > 0 ? 'var(--accent)' : 'var(--bad)';
+        html += `<tr>
+          <td>${r.name}</td>
+          <td>${r.business_name}</td>
+          <td>${r.tag}</td>
+          <td>${formatCurrency(r.price)}</td>
+          <td>${formatCurrency(r.tag_avg_price)}</td>
+          <td style="color:${diffColor}">${r.pct_diff > 0 ? '+' : ''}${r.pct_diff}%</td>
+        </tr>`;
+      });
+      html += '</tbody></table>';
+      wrap.innerHTML = html;
+    }
+    exportState.priceOutliers = rows;
+  } catch (e) {
+    showError(e.message);
+  }
+}
+
+// --- Live Orders Feed (real WebSocket push) ---
+
+let liveOrdersBuffer = [];
+const MAX_LIVE_ORDERS = 20;
+
+function timeAgo(dateStr) {
+  const diffMs = Date.now() - new Date(dateStr).getTime();
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  return `${Math.floor(hrs / 24)}d ago`;
+}
+
+function renderLiveOrders() {
+  const wrap = document.getElementById('liveOrdersWrap');
+  if (liveOrdersBuffer.length === 0) {
+    wrap.innerHTML = '<div class="empty-note">No orders yet. New orders will appear here the moment they\'re placed.</div>';
+    return;
+  }
+  wrap.innerHTML = liveOrdersBuffer.map(o => `
+    <div class="live-order-row ${o._isNew ? 'new' : ''}">
+      <div class="live-order-main">
+        <div>${o.customer_email} → ${o.business_name}</div>
+        <div class="live-order-meta">${o.status} · ${o.paymentStatus} · ${timeAgo(o.createdAt)}</div>
+      </div>
+      <div>${formatCurrency(o.total)}</div>
+    </div>
+  `).join('');
+}
+
+async function loadInitialLiveOrders() {
+  try {
+    const rows = await fetchJSON('/api/live-orders?limit=20');
+    liveOrdersBuffer = rows.map(r => ({ ...r, _isNew: false }));
+    renderLiveOrders();
+  } catch (e) {
+    document.getElementById('liveOrdersWrap').innerHTML =
+      `<div class="empty-note">Couldn't load live orders: ${e.message}</div>`;
+  }
+}
+
+let liveSocketStarted = false;
+
+function startLiveOrders() {
+  loadInitialLiveOrders();
+  if (liveSocketStarted) return;
+  liveSocketStarted = true;
+
+  const socket = io({ transports: ['websocket', 'polling'] });
+  const statusEl = document.getElementById('liveOrdersStatus');
+
+  socket.on('connect', () => {
+    statusEl.textContent = '(live — connected via WebSocket)';
+  });
+  socket.on('disconnect', () => {
+    statusEl.textContent = '(disconnected — trying to reconnect…)';
+  });
+  socket.on('connect_error', () => {
+    statusEl.textContent = '(connection issue — check the backend is running)';
+  });
+
+  socket.on('new-orders', (newRows) => {
+    const tagged = newRows.map(r => ({ ...r, _isNew: true }));
+    liveOrdersBuffer = [...tagged.reverse(), ...liveOrdersBuffer].slice(0, MAX_LIVE_ORDERS);
+    renderLiveOrders();
+    setTimeout(() => {
+      liveOrdersBuffer.forEach(o => (o._isNew = false));
+    }, 1600);
+  });
+}
+
+// --- ML Readiness Tracker ---
+
+async function loadMlReadiness() {
+  const wrap = document.getElementById('mlReadinessWrap');
+  try {
+    const rows = await fetchJSON('/api/ml-readiness');
+    let html = '<table class="data-table"><thead><tr><th>Feature</th><th>Metric</th><th>Current</th><th>Threshold</th><th>Status</th></tr></thead><tbody>';
+    rows.forEach(r => {
+      html += `<tr>
+        <td>${r.feature}</td>
+        <td>${r.metric}</td>
+        <td>${r.current}</td>
+        <td>${r.threshold}</td>
+        <td><span class="badge ${r.ready ? 'ready' : 'not-ready'}">${r.ready ? 'Ready' : 'Not yet'}</span></td>
+      </tr>`;
+    });
+    html += '</tbody></table>';
+    wrap.innerHTML = html;
+  } catch (e) {
+    wrap.innerHTML = `<div class="empty-note">Couldn't load readiness data: ${e.message}</div>`;
+  }
+}
+
+// --- Model Explorer: six expandable mini-dashboards ---
+
+function renderMiniBars(rows, valueKey, anomalyKey) {
+  const max = Math.max(1, ...rows.map(r => Number(r[valueKey])));
+  return `<div class="mini-bars">` + rows.map(r => {
+    const pct = Math.round((Number(r[valueKey]) / max) * 100);
+    const isAnomaly = anomalyKey && r[anomalyKey];
+    return `<div class="mini-bar-col" title="${r.day}: ${r[valueKey]}"><div class="mini-bar ${isAnomaly ? 'anomaly' : ''}" style="height:${Math.max(pct, 2)}%"></div></div>`;
+  }).join('') + `</div>`;
+}
+
+const MODEL_DEFS = [
+  {
+    key: 'demand',
+    title: 'Demand forecasting',
+    description: 'Predicts expected order volume per kitchen or platform-wide for a future day or week, so kitchens can plan prep and staffing and the platform can anticipate peak load. Uses order timestamps and kitchen ID as the core signal.',
+  },
+  {
+    key: 'recommendation',
+    title: 'Recommendation engine',
+    description: '"Users who liked X also liked Y" — personalized meal suggestions based on what other users with similar taste ordered. Needs enough users with overlapping order history to find real patterns.',
+  },
+  {
+    key: 'sentiment',
+    title: 'Sentiment / review analysis',
+    description: 'Extracts themes and sentiment from review text beyond the star rating alone — e.g. spotting that a kitchen is repeatedly praised for portion size or criticized for slow delivery.',
+  },
+  {
+    key: 'content',
+    title: 'Content-based filtering',
+    description: 'Recommends items similar to ones a user already liked, based on the item\'s own attributes (tags, meal time, price) rather than other users\' behavior. Solves the "cold start" problem for brand-new users with no order history.',
+  },
+  {
+    key: 'timeseries',
+    title: 'Time-series models',
+    description: 'Broader trend, seasonality, and anomaly detection — e.g. flagging "orders dropped 40% yesterday, that\'s unusual" or projecting revenue growth curves.',
+  },
+  {
+    key: 'churn',
+    title: 'Churn prediction',
+    description: 'Identifies currently-active users at risk of stopping ordering, so the business can intervene (discount, reminder) before they leave for good.',
+  },
+];
+
+async function loadModelExplorer() {
+  const wrap = document.getElementById('modelExplorerWrap');
+  Object.keys(modelDataLoaded).forEach(k => delete modelDataLoaded[k]);
+  wrap.innerHTML = MODEL_DEFS.map(m => `
+    <div class="model-card" id="model-${m.key}">
+      <div class="model-header" data-toggle="${m.key}">
+        <div class="model-title">${m.title}</div>
+        <div class="model-chevron">▶</div>
+      </div>
+      <div class="model-body">
+        <div class="model-description">${m.description}</div>
+        <div id="model-body-${m.key}"><div class="empty-note">Loading…</div></div>
+      </div>
+    </div>
+  `).join('');
+
+  wrap.querySelectorAll('.model-header').forEach(header => {
+    header.addEventListener('click', () => {
+      const card = header.closest('.model-card');
+      const wasOpen = card.classList.contains('open');
+      wrap.querySelectorAll('.model-card').forEach(c => c.classList.remove('open'));
+      if (!wasOpen) {
+        card.classList.add('open');
+        loadModelData(header.dataset.toggle);
+      }
+    });
+  });
+}
+
+const modelDataLoaded = {};
+
+async function loadModelData(key) {
+  if (modelDataLoaded[key]) return;
+  modelDataLoaded[key] = true;
+  const target = document.getElementById(`model-body-${key}`);
+
+  try {
+    if (key === 'demand') {
+      const data = await fetchJSON('/api/ml/demand-forecasting');
+      const topDow = [...data.dayOfWeek].sort((a, b) => b.order_count - a.order_count)[0];
+      const topKitchen = data.topKitchens[0];
+      const totalOrders = data.topKitchens.reduce((s, k) => s + Number(k.order_count), 0);
+      target.innerHTML = `
+        <div class="model-section-title">Daily order volume — last 90 days</div>
+        ${renderMiniBars(data.daily, 'order_count')}
+        <div class="model-section-title">Top 5 kitchens by order volume</div>
+        <table class="data-table"><thead><tr><th>Kitchen</th><th>Orders</th></tr></thead><tbody>
+          ${data.topKitchens.map(k => `<tr><td>${k.business_name}</td><td>${k.order_count}</td></tr>`).join('')}
+        </tbody></table>
+        <div class="analysis-note">
+          ${topDow ? `Most orders happen on <strong>${topDow.day_name.trim()}</strong> (${topDow.order_count} total).` : ''}
+          ${topKitchen ? ` <strong>${topKitchen.business_name}</strong> is the highest-volume kitchen with ${topKitchen.order_count} orders${totalOrders > 0 ? ` (${Math.round((topKitchen.order_count / totalOrders) * 100)}% of these top 5 kitchens' orders)` : ''}.` : ''}
+        </div>`;
+    }
+
+    if (key === 'recommendation') {
+      const data = await fetchJSON('/api/ml/recommendation');
+      const topPair = data.topPairs[0];
+      target.innerHTML = `
+        <div class="model-section-title">Top 10 frequently co-ordered item pairs</div>
+        ${data.topPairs.length === 0 ? '<div class="empty-note">Not enough orders with 2+ items to find pairs yet.</div>' : `
+        <table class="data-table"><thead><tr><th>Item A</th><th>Item B</th><th>Times together</th></tr></thead><tbody>
+          ${data.topPairs.map(p => `<tr><td>${p.item_a}</td><td>${p.item_b}</td><td>${p.times_together}</td></tr>`).join('')}
+        </tbody></table>`}
+        <div class="cards" style="margin-top:14px;">
+          <div class="card"><div class="num">${Number(data.breadth.users_with_orders).toLocaleString()}</div><div class="label">Users with orders</div></div>
+          <div class="card"><div class="num">${Number(data.breadth.avg_distinct_items_per_user).toFixed(1)}</div><div class="label">Avg distinct items/user</div></div>
+        </div>
+        ${topPair ? `<div class="analysis-note"><strong>${topPair.item_a}</strong> and <strong>${topPair.item_b}</strong> are ordered together most often (${topPair.times_together} times) — a natural first recommendation pair.</div>` : ''}
+      `;
+    }
+
+    if (key === 'sentiment') {
+      const data = await fetchJSON('/api/ml/sentiment');
+      const first = data.monthly[0], last = data.monthly[data.monthly.length - 1];
+      let trendNote = 'Not enough monthly history yet to judge a trend.';
+      if (first && last && data.monthly.length > 1) {
+        const diff = Number(last.avg_rating) - Number(first.avg_rating);
+        trendNote = diff > 0.1 ? `Average rating has improved from ${first.avg_rating} to ${last.avg_rating} over this period.`
+          : diff < -0.1 ? `Average rating has declined from ${first.avg_rating} to ${last.avg_rating} over this period.`
+          : `Average rating has stayed roughly stable, around ${last.avg_rating}.`;
+      }
+      target.innerHTML = `
+        <div class="model-section-title">Rating distribution</div>
+        <div class="row-list">${data.byRating.map(r => {
+          const max = Math.max(1, ...data.byRating.map(x => Number(x.count)));
+          const pct = Math.round((Number(r.count) / max) * 100);
+          return `<div class="row-item"><div class="name">${r.rating}★</div><div class="track"><div class="fill" style="width:${pct}%"></div></div><div class="count">${r.count}</div></div>`;
+        }).join('')}</div>
+        <div class="model-section-title">Monthly review volume & average rating</div>
+        <table class="data-table"><thead><tr><th>Month</th><th>Reviews</th><th>Avg rating</th></tr></thead><tbody>
+          ${data.monthly.map(m => `<tr><td>${m.month}</td><td>${m.review_count}</td><td>${m.avg_rating}</td></tr>`).join('')}
+        </tbody></table>
+        <div class="analysis-note">${trendNote}</div>
+      `;
+    }
+
+    if (key === 'content') {
+      const data = await fetchJSON('/api/ml/content-filtering');
+      const pct = data.coverage.total_items > 0 ? Math.round((data.coverage.tagged_items / data.coverage.total_items) * 100) : 0;
+      target.innerHTML = `
+        <div class="model-section-title">Tag coverage</div>
+        <div class="cards">
+          <div class="card"><div class="num">${data.coverage.total_items}</div><div class="label">Menu items</div></div>
+          <div class="card"><div class="num">${data.coverage.tagged_items}</div><div class="label">Tagged items</div></div>
+          <div class="card"><div class="num">${pct}%</div><div class="label">Coverage</div></div>
+        </div>
+        <div class="model-section-title">Top tags by item count</div>
+        ${data.byTag.length === 0 ? '<div class="empty-note">No tags in use yet.</div>' : `
+        <table class="data-table"><thead><tr><th>Tag</th><th>Items</th></tr></thead><tbody>
+          ${data.byTag.map(t => `<tr><td>${t.tag}</td><td>${t.item_count}</td></tr>`).join('')}
+        </tbody></table>`}
+        <div class="analysis-note">${pct}% of items are tagged — ${pct >= 80 ? 'that\'s enough coverage for reliable similarity matching.' : 'that\'s likely too sparse for reliable similarity matching yet. Aim for 80%+.'}</div>
+      `;
+    }
+
+    if (key === 'timeseries') {
+      const rows = await fetchJSON('/api/ml/time-series');
+      const counts = rows.map(r => Number(r.order_count));
+      const mean = counts.reduce((a, b) => a + b, 0) / (counts.length || 1);
+      const variance = counts.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / (counts.length || 1);
+      const stddev = Math.sqrt(variance);
+      const withAnomalies = rows.map(r => ({ ...r, anomaly: Math.abs(Number(r.order_count) - mean) > 2 * stddev }));
+      const anomalies = withAnomalies.filter(r => r.anomaly);
+      target.innerHTML = `
+        <div class="model-section-title">Full order history (red = anomalous day, 2+ std dev from mean)</div>
+        ${renderMiniBars(withAnomalies, 'order_count', 'anomaly')}
+        <div class="model-section-title">Anomalous days</div>
+        ${anomalies.length === 0 ? '<div class="empty-note">No anomalies detected.</div>' : `
+        <table class="data-table"><thead><tr><th>Day</th><th>Orders</th><th>Deviation from mean</th></tr></thead><tbody>
+          ${anomalies.map(a => `<tr><td>${a.day}</td><td>${a.order_count}</td><td>${(Number(a.order_count) - mean).toFixed(1)}</td></tr>`).join('')}
+        </tbody></table>`}
+        <div class="analysis-note">${anomalies.length} anomalous day(s) found out of ${rows.length} days of history. Mean daily orders: ${mean.toFixed(1)}, std dev: ${stddev.toFixed(1)}.</div>
+      `;
+    }
+
+    if (key === 'churn') {
+      const rows = await fetchJSON('/api/ml/churn');
+      const total = rows.reduce((s, r) => s + Number(r.user_count), 0);
+      const churned = rows.find(r => r.bucket.startsWith('Churned'));
+      const churnPct = total > 0 && churned ? Math.round((Number(churned.user_count) / total) * 100) : 0;
+      target.innerHTML = `
+        <div class="model-section-title">Users by recency bucket</div>
+        <div class="row-list">${rows.map(r => {
+          const max = Math.max(1, ...rows.map(x => Number(x.user_count)));
+          const pct = Math.round((Number(r.user_count) / max) * 100);
+          return `<div class="row-item"><div class="name">${r.bucket}</div><div class="track"><div class="fill" style="width:${pct}%"></div></div><div class="count">${r.user_count}</div></div>`;
+        }).join('')}</div>
+        <div class="analysis-note">${churnPct}% of users who have placed at least one order haven't ordered in 60+ days (out of ${total} total customers) — these are the highest-priority churn-prevention targets.</div>
+      `;
+    }
+  } catch (e) {
+    target.innerHTML = `<div class="empty-note">Couldn't load this model's data: ${e.message}</div>`;
+    modelDataLoaded[key] = false;
+  }
+}
+
+async function loadCustomerJourney() {
+  const wrap = document.getElementById('journeyFunnelWrap');
+  try {
+    const data = await fetchJSON('/api/customer-journey');
+    const stages = [
+      { label: 'Signed up', value: Number(data.signed_up) },
+      { label: 'Added to cart', value: Number(data.added_to_cart) },
+      { label: 'Placed 1st order', value: Number(data.placed_first_order) },
+      { label: 'Repeat customer', value: Number(data.became_repeat_customer) },
+      { label: 'Subscribed to plan', value: Number(data.subscribed_to_plan) },
+      { label: 'Left a review', value: Number(data.left_a_review) },
+    ];
+    const max = Math.max(1, stages[0].value);
+    wrap.innerHTML = stages.map((s, i) => {
+      const pct = Math.round((s.value / max) * 100);
+      const dropFromPrev = i === 0 ? '' : `${Math.round((s.value / Math.max(1, stages[i - 1].value)) * 100)}% of prev`;
+      return `<div class="funnel-row">
+        <div class="funnel-label">${s.label}</div>
+        <div class="funnel-bar-track"><div class="funnel-bar-fill" style="width:${Math.max(pct, 6)}%">${s.value.toLocaleString()}</div></div>
+        <div class="funnel-drop">${dropFromPrev}</div>
+      </div>`;
+    }).join('');
+  } catch (e) {
+    wrap.innerHTML = `<div class="empty-note">Couldn't load customer journey: ${e.message}</div>`;
+  }
+}
+
+async function setupCompare() {
+  try {
+    const kitchens = await fetchJSON('/api/kitchens-list');
+    const select = document.getElementById('compareSelect');
+    select.innerHTML = kitchens.map(k => `<option value="${k.id}">${k.name}</option>`).join('');
+  } catch (e) {
+    document.getElementById('compareTableWrap').innerHTML =
+      `<div class="empty-note">Couldn't load kitchen list: ${e.message}</div>`;
+    return;
+  }
+
+  const compareBtn = document.getElementById('compareBtn');
+  const newBtn = compareBtn.cloneNode(true);
+  compareBtn.parentNode.replaceChild(newBtn, compareBtn);
+  newBtn.addEventListener('click', async () => {
+    const select = document.getElementById('compareSelect');
+    const ids = Array.from(select.selectedOptions).map(o => o.value);
+    const wrap = document.getElementById('compareTableWrap');
+    if (ids.length === 0) {
+      wrap.innerHTML = '<div class="empty-note">Select 2 or more kitchens above, then click Compare.</div>';
+      return;
+    }
+    try {
+      const rows = await fetchJSON(`/api/kitchen-compare?ids=${ids.join(',')}`);
+      renderCompareTable(rows);
+    } catch (e) {
+      wrap.innerHTML = `<div class="empty-note">Couldn't load comparison: ${e.message}</div>`;
+    }
+  });
+}
+
+function renderCompareTable(rows) {
+  const wrap = document.getElementById('compareTableWrap');
+  if (rows.length === 0) {
+    wrap.innerHTML = '<div class="empty-note">No data for the selected kitchens.</div>';
+    return;
+  }
+  let html = '<table class="data-table"><thead><tr><th>Kitchen</th><th>City</th><th>Orders</th><th>Revenue</th><th>Avg order</th><th>Menu items</th><th>Rating</th></tr></thead><tbody>';
+  rows.forEach(r => {
+    html += `<tr>
+      <td>${r.name}</td>
+      <td>${r.city}</td>
+      <td>${r.total_orders}</td>
+      <td>${formatCurrency(r.total_revenue)}</td>
+      <td>${formatCurrency(r.avg_order_value)}</td>
+      <td>${r.menu_item_count}</td>
+      <td>${Number(r.avg_rating).toFixed(1)}★ (${r.review_count})</td>
+    </tr>`;
+  });
+  html += '</tbody></table>';
+  wrap.innerHTML = html;
+}
+
+// --- Reorder Score ---
+
+async function loadReorderScore() {
+  const wrap = document.getElementById('reorderTableWrap');
+  try {
+    const rows = await fetchJSON('/api/reorder-score');
+    if (rows.length === 0) {
+      wrap.innerHTML = '<div class="empty-note">No repeat-order data yet.</div>';
+      return;
+    }
+    let html = '<table class="data-table"><thead><tr><th>Kitchen</th><th>Customers</th><th>Repeat customers</th><th>Reorder rate</th></tr></thead><tbody>';
+    rows.forEach(r => {
+      html += `<tr><td>${r.business_name}</td><td>${r.total_customers}</td><td>${r.repeat_customers}</td><td>${r.reorder_rate_pct ?? 0}%</td></tr>`;
+    });
+    html += '</tbody></table>';
+    wrap.innerHTML = html;
+    exportState.reorderScore = rows;
+  } catch (e) {
+    wrap.innerHTML = `<div class="empty-note">Couldn't load reorder scores: ${e.message}</div>`;
+  }
+}
+
+// --- Onboarding Score ---
+
+async function loadOnboardingScore() {
+  const wrap = document.getElementById('onboardingTableWrap');
+  try {
+    const rows = await fetchJSON('/api/onboarding-score');
+    if (rows.length === 0) {
+      wrap.innerHTML = '<div class="empty-note">No kitchens found.</div>';
+      return;
+    }
+    let html = '<table class="data-table"><thead><tr><th>Kitchen</th><th>Status</th><th>Completeness</th></tr></thead><tbody>';
+    rows.forEach(r => {
+      html += `<tr>
+        <td>${r.name}</td>
+        <td>${r.status}</td>
+        <td>
+          <span class="completeness-bar"><span class="completeness-fill" style="width:${r.completeness_pct}%"></span></span>
+          ${r.completeness_pct}% (${r.filled_count}/${r.total_fields})
+        </td>
+      </tr>`;
+    });
+    html += '</tbody></table>';
+    wrap.innerHTML = html;
+    exportState.onboardingScore = rows.map(r => ({ name: r.name, status: r.status, completeness_pct: r.completeness_pct, filled_count: r.filled_count, total_fields: r.total_fields }));
+  } catch (e) {
+    wrap.innerHTML = `<div class="empty-note">Couldn't load onboarding scores: ${e.message}</div>`;
+  }
+}
+
+// --- Coverage Map ---
+
+let coverageMapInstance = null;
+
+async function loadCoverageMap() {
+  const mapEl = document.getElementById('coverageMap');
+  try {
+    const kitchens = await fetchJSON('/api/kitchen-locations');
+    if (coverageMapInstance) {
+      coverageMapInstance.remove();
+      coverageMapInstance = null;
+      mapEl.innerHTML = '';
+    }
+    if (kitchens.length === 0) {
+      mapEl.innerHTML = '<div class="empty-note">No kitchens with location data yet.</div>';
+      return;
+    }
+    const map = L.map('coverageMap', { scrollWheelZoom: false });
+    coverageMapInstance = map;
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+    }).addTo(map);
+
+    const bounds = [];
+    kitchens.forEach(k => {
+      const lat = Number(k.latitude), lng = Number(k.longitude);
+      bounds.push([lat, lng]);
+      L.circleMarker([lat, lng], {
+        radius: 7,
+        color: '#6fae7a',
+        fillColor: '#6fae7a',
+        fillOpacity: 0.7,
+        weight: 1,
+      }).addTo(map).bindPopup(`<strong>${k.name}</strong><br>${k.city}<br>${k.status}`);
+    });
+    map.fitBounds(bounds, { padding: [30, 30] });
+  } catch (e) {
+    mapEl.innerHTML = `<div class="empty-note">Couldn't load map: ${e.message}</div>`;
+  }
+}
+
+init();
+</script>
+</body>
+</html>
